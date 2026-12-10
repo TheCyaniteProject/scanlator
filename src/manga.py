@@ -199,11 +199,13 @@ class MangaOCR:
 
 
 class Balloons:
-    def __init__(self, gray):
-        light = cv2.morphologyEx((gray >= 218).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    def __init__(self, gray, kernel=None):
+        if kernel is None:
+            kernel = np.ones((3, 3), np.uint8)
+        light = cv2.morphologyEx((gray >= 218).astype(np.uint8), cv2.MORPH_OPEN, kernel)
         _, self.labels, self.stats, _ = cv2.connectedComponentsWithStats(light, connectivity=4)
 
-    def around(self, box, text_scores):
+    def around(self, box, text_scores, width_ratio=4.5):
         x1, y1, x2, y2 = box
         w, h = x2-x1, y2-y1
         patch = self.labels[y1:y2, x1:x2]
@@ -215,7 +217,7 @@ class Balloons:
             x, y, bw, bh, area = self.stats[label]
             if counts[i] < w*h*0.13 or bw < w*0.7 or bh < h*0.7 or area > 14*w*h:
                 continue
-            if area < 0.28*bw*bh or bw > 4.5*w+45 or bh > 4.5*h+45:
+            if area < 0.28*bw*bh or bw > width_ratio*w+45 or bh > 4.5*h+45:
                 continue
             component = (self.labels[y:y+bh, x:x+bw] == label).astype(np.uint8)
             contours, _ = cv2.findContours(component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -264,17 +266,47 @@ def has_english(text):
     return bool(re.search(r"[A-Za-z]", text) and not JAPANESE.search(text))
 
 
+def recognize_region(recognizer, image, box):
+    x1, y1, x2, y2 = box
+    padding = min(8, max(2, round(min(x2-x1, y2-y1) * 0.07)))
+    crop = image[max(0, y1-padding):y2+padding, max(0, x1-padding):x2+padding]
+    original = recognizer.read(crop)
+    if JAPANESE.search(original) or any(character.isalnum() for character in original):
+        return original
+
+    # A tightly framed horizontal line can read as punctuation alone.
+    pad = max(12, padding + 4)
+    original = recognizer.read(image[max(0, y1-pad):y2+pad, max(0, x1-pad):x2+pad])
+    if JAPANESE.search(original):
+        return original
+
+    # Long ellipses can drown out the words in a narrow dialogue block.
+    gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    _, ids, stats, _ = cv2.connectedComponentsWithStats((gray < 160).astype(np.uint8))
+    glyphs = np.flatnonzero((np.max(stats[1:, 2:4], axis=1) >= 8) & (stats[1:, 4] >= 12)) + 1
+    if glyphs.size < 2 or len(stats) - 1 - glyphs.size < 3:
+        return original
+    return recognizer.read(np.where(np.isin(ids, glyphs), gray, 255).astype(np.uint8))
+
+
 def read_page(image, state_file):
     detected, scores = detect(image)
-    boxes = [box for region in detected for box in split_tall_region(region, scores)]
+    balloons = None
+    boxes = []
+    for region in detected:
+        parts = split_tall_region(region, scores)
+        if len(parts) == 2:
+            if balloons is None:
+                balloons = Balloons(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY))
+            first, second = (balloons.around(part, scores) for part in parts)
+            if first is not None and second is not None and first[0] == second[0] and first[1].shape == second[1].shape:
+                parts = [region]
+        boxes.extend(parts)
     recognized = []
     if boxes:
         recognizer = MangaOCR()
     for box in boxes:
-        x1, y1, x2, y2 = box
-        padding = min(8, max(2, round(min(x2-x1, y2-y1) * 0.07)))
-        crop = image[max(0, y1-padding):y2+padding, max(0, x1-padding):x2+padding]
-        original = recognizer.read(crop)
+        original = recognize_region(recognizer, image, box)
         if JAPANESE.search(original):
             recognized.append((box, original))
     # Approximate manga reading order by horizontal bands, right to left.
@@ -294,12 +326,19 @@ def draw_page(state_file, output, translations):
         return []
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     balloons = Balloons(gray)
+    separated_balloons = None
     labels = []
     inpaint = np.zeros_like(gray)
     cleaned = image.copy()
     for box, text in translated:
         x1, y1, x2, y2 = box
         balloon = balloons.around(box, scores)
+        if balloon is None and y2-y1 > 2*(x2-x1):
+            # Break thin connections to nearby artwork before falling back to the text box.
+            if separated_balloons is None:
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+                separated_balloons = Balloons(gray, kernel)
+            balloon = separated_balloons.around(box, scores, width_ratio=6)
         bounds = label_box(balloon, box)
         margin = 14 if balloon is not None else 3
         x, y = max(0, x1-margin), max(0, y1-margin)
