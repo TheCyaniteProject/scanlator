@@ -1,0 +1,34 @@
+main {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+th:nth-child(2) {
+  width: 22%;
+}
+
+th:last-child {
+  width: 5rem;
+}
+
+th, td {
+  padding: 0.25rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+#directory, #error {
+  overflow-wrap: anywhere;
+}

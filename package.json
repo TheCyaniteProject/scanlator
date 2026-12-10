@@ -1,0 +1,18 @@
+{
+  "name": "manga-scanlator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Japanese-to-English manga page translator with local OCR and OpenAI translation",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "setup:translation": "node src/engine.js --install",
+    "check:setup": "node src/engine.js --check"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "electron": "43.9.2"
+  }
+}

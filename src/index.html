@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manga Scanlator</title>
+  <link rel="stylesheet" href="layout.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Manga Scanlator</h1>
+    <section aria-label="Batch settings">
+      <div class="controls">
+        <button id="addFiles">Add images</button>
+        <button id="addFolder">Add folder</button>
+        <button id="output">Choose output folder</button>
+      </div>
+      <p>Output folder <output id="directory">None selected</output></p>
+      <p><label for="device">Run models on</label>
+        <select id="device">
+          <option value="cpu">CPU</option>
+          <option value="gpu">GPU (NVIDIA CUDA)</option>
+        </select>
+      </p>
+      <div class="controls">
+        <button id="connectOpenAI">Connect to OpenAI</button>
+        <button id="refreshModels" disabled>Refresh models</button>
+        <label for="model">Translation model</label>
+        <select id="model" disabled><option>Connect to OpenAI</option></select>
+      </div>
+      <p id="openaiStatus" role="status"></p>
+      <div class="controls">
+        <button id="start" disabled>Start</button>
+        <button id="pause" disabled>Pause</button>
+        <button id="retry" disabled>Retry failed</button>
+        <button id="clear" disabled>Clear finished</button>
+        <button id="clearAll" disabled>Clear All</button>
+      </div>
+      <p id="summary" role="status">Queue is empty.</p>
+      <p id="error" role="alert" hidden></p>
+    </section>
+    <section aria-labelledby="queue-heading">
+      <h2 id="queue-heading">Page queue</h2>
+      <table>
+        <thead><tr><th scope="col">Page</th><th scope="col">Status</th><th scope="col">Result</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="pages"></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>
